@@ -1,0 +1,13 @@
+---
+title: "Applied Data Analysis in R"
+subtitle: "An Applied Project Portfolio"
+author: "Xinru Wang"
+date: "2/20/2026"
+link-citations: true
+---
+
+```{r cover-image, echo=FALSE, out.width="88%", fig.align="center"}
+knitr::include_graphics("rat.jpg")
+```
+
+This portfolio brings together a series of applied data analysis projects developed using R and Quarto. Using real-world datasets, the projects highlight key R skills such as data cleaning, transformation, visualization, statistical modeling, and building interactive Shiny applications. Each chapter reflects a step in my learning process, showing how I worked through moving from raw data to meaningful, interpretable results using reproducible workflows in R.

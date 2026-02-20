@@ -1,0 +1,203 @@
+# NYC 311 Data Exploration
+
+```{r}
+#| label: setup-311
+#| include: false
+
+knitr::opts_chunk$set(echo = TRUE)
+library(rmarkdown)
+```
+
+## Introduction
+
+The NYC 311 system includes a large collection of non-emergency service requests submitted by New Yorkers. Using the `nycOpenData` package, specifically the `nyc_311` function, we pulled a random sample of 10,000 requests to explore how different types of complaints vary across boroughs and agencies. We begin by examining overall patterns through descriptive tables and visualizations, and then use a chi-square test to determine whether complaint types differ by borough. To enhance the analysis, an interactive Shiny application is included that allows users to filter the data by borough and agency, adjust how many top complaints to view, and examine the most common issues within each category.
+
+## Loading Libraries
+
+First, we load the necessary libraries required to run the Shiny app and perform the analysis.
+
+```{r}
+#| label: libraries-311
+#| message: false
+#| warning: false
+
+library(shiny)
+library(dplyr)
+library(stringr)
+library(ggplot2)
+library(forcats)  
+library(nycOpenData)
+library(knitr)
+library(DT)
+```
+
+## Loading The Dataset
+
+Then, we load the dataset into R so it can be cleaned, explored, and used in the Shiny app.
+
+```{r}
+#| label: loading-311
+
+data_311 <- nyc_311(limit = 10000)
+```
+
+## Data Cleaning
+
+Since this analysis focuses on boroughs, agencies, and complaint types, we standardized the formatting of these columns to ensure consistency across the dataset.
+
+```{r}
+#| label: cleaning-311
+
+data_311 <- data_311 %>%
+  mutate(
+    complaint_type = str_to_title(complaint_type),
+    borough = str_to_title(borough)
+  )
+```
+
+## Descriptive Statistics
+
+Next, we summarized the number of 311 complaints by borough and identified the three most frequent complaint types within each borough by grouping the data, counting occurrences, and ordering the results. We then visualized these patterns using a faceted bar chart to compare complaint trends across boroughs.
+
+```{r}
+#| label: tbl-311-complaints
+#| tbl-cap: "Number of 311 Complaints by Borough"
+
+boro_comp <- data_311 %>% count(borough, sort=T)
+boro_comp %>% 
+  knitr::kable()
+
+top3 <- data_311 %>%
+  group_by(borough, complaint_type) %>%
+  summarise(n = n(), .groups = "drop") %>% 
+  arrange(borough, desc(n)) %>%
+  group_by(borough) %>%
+  slice_head(n = 3)
+```
+
+```{r}
+#| label: fig-faceted-bar-top3-complaint
+#| fig-cap: "Faceted bar chart showing the top three most frequent 311 complaint types in each NYC borough. Each panel represents a borough, with bars indicating the number of complaints for the three most common complaint categories within that borough."
+#| message: false
+#| warning: false
+
+top3 %>% 
+  ggplot(aes(x = reorder(complaint_type, n),
+             y = n,
+             fill = complaint_type)) +
+  geom_col(fill = "cornflowerblue") +
+ facet_wrap( ~ borough, scales = "free") + 
+  coord_flip() +
+  labs( title = "Top 3 Complaint Types in Each Borough",
+        x = "Complaint Type",
+        y = "Count") +
+  theme_minimal()
+```
+
+#### Interpretation:
+
+Across NYC boroughs, **Illegal Parking** is among the most common complaints, particularly in Brooklyn, Queens, and Staten Island, while **Heat/Hot Water** complaints dominate in the Bronx and Manhattan. **Noise – Residential** complaints also appear frequently across boroughs but are not the leading issue everywhere. Overall, the figure shows both shared citywide concerns and borough-specific patterns.
+
+## Inferential Testing: Chi-Square
+
+Additionally, we run a chi-square test to examine whether complaint types are distributed differently across boroughs.
+
+```{r}
+#| label: chi-square-311
+#| message: false
+#| warning: false
+
+tab <- table(data_311$complaint_type, data_311$borough)
+chisq.test(tab)
+```
+
+#### Interpretation:
+
+The chi-square test showed a **significant association** between **complaint type** and **borough**, χ²(595) = 3104, p \< .001. This indicates that the distribution of complaint types differs across boroughs, meaning certain complaints occur more frequently in some boroughs than in others.
+
+## Interactive Exploration of NYC 311 Complaint Patterns
+
+Here, we set up the inputs for my interactive 311 explorer. Users can choose a borough, select an agency, and adjust how many top complaint types they want to see. These inputs automatically update the plot below.
+
+```{r}
+#| label: interactive-input-311
+#| echo: false
+
+inputPanel(
+        selectInput(
+        "boro",
+        "Choose a Borough:",
+        choices  = c("All", sort(unique(data_311$borough))),
+        selected = "All"
+      ),
+      selectInput(
+        "agency_name",
+        "Choose an Agency:",
+        choices = c("All", sort(unique(data_311$agency_name))),
+        selected = "All"
+      ),
+      
+      sliderInput(
+        "top_n",
+        "Number of Top Complaint Types:",
+        min = 5,
+        max = 20,
+        value = 10
+      ))
+```
+
+```{r}
+#| label: interactive-filtered-311
+#| echo: false
+#| warning: false
+
+filtered_data <- reactive({
+    data_311 %>%
+      filter(
+        (input$agency_name == "All" | agency_name == input$agency_name),
+        (input$boro        == "All" | borough     == input$boro)
+      )
+  })
+```
+
+```{r}
+#| label: interactive-summary-311
+#| echo: false
+#| warning: false
+
+renderText({
+    filtered_data() %>%
+      nrow() %>%
+      paste("Total complaints for", input$agency_name, ":", .)
+  })
+```
+
+```{r}
+#| label: interactive-plot-311
+#| echo: false
+#| warning: false
+
+renderPlot({
+    filtered_data() %>%
+      count(complaint_type, sort = TRUE) %>%
+      slice_head(n = input$top_n) %>%
+      ggplot(aes(x = n, y = fct_reorder(complaint_type, n))) +
+      geom_col(fill = "seagreen") +
+      labs(
+        x = "Count",
+        y = "Complaint Type",
+        title = paste("Top", input$top_n, "Complaint Types for", input$agency_name)
+      ) +
+      theme_minimal()
+  })
+```
+
+::: callout-warning
+## Interactive Feature Notice
+
+The controls above are part of an interactive tool designed to run in a live R/Shiny environment. In this static version of the report, the inputs are visible but the chart may not appear because it cannot update dynamically.
+
+To view the full interactive visualization, the app must be run locally in RStudio or hosted on a Shiny server.
+:::
+
+This interactive bar chart displays the most frequent complaint types for a selected agency. Users can filter by agency and adjust the number of top complaint types shown, with bar lengths representing the total number of complaints.

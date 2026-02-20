@@ -1,0 +1,32 @@
+{
+    "id": "1D3F64C0",
+    "path": "~/Documents/R class/Quarto Portfolio Book/07_Wage_Analytics–Predicting_High_vs_Low_Earners_Using_Logistic_Regression.qmd",
+    "project_path": "07_Wage_Analytics–Predicting_High_vs_Low_Earners_Using_Logistic_Regression.qmd",
+    "type": "quarto_markdown",
+    "hash": "0",
+    "contents": "",
+    "dirty": false,
+    "created": 1771449954055.0,
+    "source_on_save": false,
+    "relative_order": 10,
+    "properties": {
+        "rmdVisualMode": "true",
+        "rmdVisualWrapConfigured": "true",
+        "source_window_id": "",
+        "Source": "Source",
+        "docOutlineVisible": "1",
+        "cursorPosition": "127,0",
+        "scrollLine": "0",
+        "rmdVisualModeLocation": "2:0",
+        "rmdVisualCollapsedChunks": "",
+        "docOutlineSize": "128"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1771561480,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1771561480642,
+    "read_only": false,
+    "read_only_alternatives": []
+}

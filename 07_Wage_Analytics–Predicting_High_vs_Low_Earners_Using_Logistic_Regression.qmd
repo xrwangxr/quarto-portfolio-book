@@ -1,0 +1,207 @@
+# Wage Analytics
+
+```{r}
+#| label: setup-wage
+#| include: false
+
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction
+
+In this report, we examined whether demographic and employment characteristics can be used to predict whether a worker earns a high or low wage. Using the `Wage` dataset from the ISLR package, we created a binary wage variable (high vs. low earners) and explored how factors such as age, education, job class, and marital status differ across wage categories. We conducted a t-test, ANOVA, and chi-square test to identify which variables were most strongly associated with earning a higher wage. Finally, we built and evaluated a logistic regression model to predict wage category, assessing its performance using a train/test split, confusion matrix, sensitivity and specificity, and ROC/AUC metrics.
+
+## Required Packages
+
+First, we load the packages used in this report.
+
+```{r}
+#| label: libraries-wage
+#| message: false
+#| warning: false
+
+library(ISLR)
+library(tidyverse)
+library(dplyr)
+library(stringr)
+library(skimr)
+library(rcompanion)
+library(supernova)
+library(caTools)
+library(caret)
+library(pROC)
+```
+
+## Create the `WageCategory` Variable
+
+### Loading `Wage` dataset from ISLR package
+
+```{r}
+#| label: loading-wage
+
+wage_data <- Wage
+glimpse(wage_data)
+skim(wage_data)
+```
+
+### Creating a new factor variable called `WageCategory` and convert into a factor
+
+```{r}
+#| label: create-WageCategory
+
+wage_data <- wage_data %>% mutate(
+  WageCategory = case_when(
+    wage > median(wage) ~ "High",
+    wage < median(wage) ~ "Low"),
+  WageCategory = factor(WageCategory)
+)
+colnames(wage_data)
+str(wage_data)
+```
+
+## Data Cleaning
+
+```{r}
+#| label: cleaning-wage
+
+wage_data <- wage_data %>% mutate(
+  maritl = str_remove(maritl, "^[0-9]+\\."),
+  race = str_remove(race, "^[0-9]+\\."),
+  education = str_remove(education, "^[0-9]+\\."),
+  region = str_remove(region, "^[0-9]+\\."),
+  jobclass = str_remove(jobclass, "^[0-9]+\\."),
+  health = str_remove(health, "^[0-9]+\\."),
+  health_ins = str_remove(health_ins, "^[0-9]+\\."),
+)
+```
+
+Since some of the categorical variables in the `Wage` dataset contain numeric prefixes (e.g., "1. White"), we cleaned the variables by removing the numeric prefixes so only the category name remains for all the relevant categorical variables.
+
+## Classical Statistical Tests
+
+### (A) T-Test: comparing age and wage
+
+```{r}
+#| label: t-test-age-wage
+
+t_test_age <- t.test(age ~ WageCategory, data = wage_data)
+t_test_age
+```
+
+#### T-test Interpretation:
+
+To see whether age differed between high and low wage earners, we conducted an independent sample t-test comparing the mean age of the two WageCategory groups. **High earners had a higher average age (M = 44.69)** compared to low earners (M = 40.01). The results showed that this **difference was statistically significant**, t(2724.7)=11.14, *p*\<.001, indicating that **high wage earners** tend to be **older** than low wage earners.
+
+### (B) ANOVA: comparing levels of education and wage
+
+```{r}
+#| label: anova-edu-wage
+
+anova_education <- aov(wage ~ education, data = wage_data)
+summary(anova_education)
+supernova(anova_education)
+```
+
+#### ANOVA Interpretation:
+
+To find out whether wage differed across education levels, we conducted a one way ANOVA using the original continuous wage variable. The analysis revealed a **significant effect** of **education** on wage, *F*(4, 2995) = 229.8, *p* \< .001. This means that average wages have meaningful differences across the five education groups, with **higher education** linked to **higher wages**.
+
+### (C) Chi-Square Test: comparing marital status and wage
+
+```{r}
+#| label: chi-sqaure-marital-wage
+
+table_marital <- table(wage_data$WageCategory, wage_data$maritl)
+table_marital
+chisq.test(table_marital)
+cramerV(table_marital)
+```
+
+#### Chi-Square Interpretation:
+
+To examine whether wage category (high vs. low) was associated with marital status, we used a chi-square test of independence. The test revealed a **significant association** between **marital status** and wage category, χ²(4) = 225.33, *p* \< .001, suggesting that the distribution of high and low wage earners differs across marital groups. The **effect size**, measured using Cramer’s V, was **0.28**, indicating a **small-to-moderate** but meaningful connection. From the contingency table, we can see that the distribution of High and Low earners is not the same for each marital status category.
+
+## Logistic Regression Model
+
+### Train/Test Split (70/30)
+
+```{r}
+#| label: train-test-split
+
+set.seed(12)
+split<- sample.split(wage_data$WageCategory, SplitRatio = 0.7)
+train_data<- subset(wage_data, split == T)
+test_data<- subset(wage_data, split == F)
+```
+
+::: callout-note
+## What Is a Train/Test Split?
+
+A train/test split randomly divides the dataset into two parts: one portion is used to train the model, and the other is held out for evaluation (i.e., 70% of the observations were used to train the model, while the remaining 30% were reserved as test data). The training set allows the model to learn patterns, while the test set provides an unbiased assessment of how well the model performs on new, unseen data.
+:::
+
+### Model Specification
+
+```{r}
+#| label: model-specification
+
+train_data$WageCategory <- relevel(train_data$WageCategory, ref = "Low")
+test_data$WageCategory  <- relevel(test_data$WageCategory, ref = "Low")
+
+wage_model<- glm(WageCategory ~ age + education + jobclass,
+                  family = "binomial", data = train_data)
+
+summary(wage_model)
+```
+
+### Odds Ratios
+
+```{r}
+#| label: odd-ratios
+
+exp(coef(wage_model))
+```
+
+#### Logistic Regression Interpretation:
+
+The logistic regression model showed that **age** and **education** were **significant predictors** of wage category, while **job class** was **not statistically significant**. Older individuals had slightly higher odds of being high earners (OR = 1.04). Education showed the strongest effects, compared to workers with less than a high school education, those with a high school diploma had about twice the odds of being high wage (OR = 2.00), those with some college had over four times the odds (OR = 4.51), college graduates had ten times the odds (OR = 10.08), and individuals with advanced degrees had roughly twenty-three times the odds (OR = 22.97). Although job class showed a small directional effect, with information workers having slightly higher odds of being high earners (OR = 1.18), this relationship was not statistically significant (p = 0.106). Overall, **education** was by far the **strongest** and most meaningful **predictor** of wage category.
+
+## Model Evaluation on Test Data
+
+```{r}
+#| label: test-data
+
+test_data$pred_prob<- predict(wage_model, newdata = test_data, type = "response")
+test_data$pred_class<- ifelse(test_data$pred_prob > 0.5, "High", "Low") %>% as.factor()
+
+confusionMatrix(test_data$pred_class, test_data$WageCategory, positive = "High")
+
+roc_curve <- roc(test_data$WageCategory, test_data$pred_prob)
+```
+
+```{r}
+#| label: fig-roc-curve
+#| fig-cap: "ROC curve showing how well the model distinguishes between the two classes. The area under the curve (AUC = 0.77) indicates good overall performance."
+
+plot(roc_curve, col = "navy", lwd = 2, main = "ROC Curve")
+
+auc(roc_curve)
+```
+
+#### Model Interpretation:
+
+On the test data, the model performed moderately well overall. It achieved an accuracy of 0.71, which is noticeably higher than the No Information Rate of 0.51, meaning the **model performs better than simply predicting the most common wage category**. The model also did a reasonable job identifying high earners, with a sensitivity of 0.72, and it correctly identified low earners at a similar rate (specificity = 0.70). These values produce a balanced accuracy of 0.71, suggesting the model performs consistently across both wage groups.
+
+##### ROC Interpretation:
+
+The ROC analysis produced an AUC of 0.77, suggesting that the model does a reasonably good job ranking individuals by their likelihood of being high earners, even if its classification accuracy is not perfect. Overall, the model shows **moderate predictive performance** on unseen data and provides informative probability estimates, although there remains room for improvement in how well it separates high and low earners.
+
+## Final Interpretation
+
+-   In this analysis, we examined how age, education, job class, and marital status relate to wage levels by conducting classical statistical tests and building a predictive logistic regression model. The results from earlier analyses showed meaningful differences across several variables. Age differed significantly between high and low wage earners, with high earners being older on average. Education also showed large differences in wage, with higher levels of education generally associated with higher wages. Job class displayed additional variation in wage patterns, as industrial and information workers had different wage distributions. Marital status was also related to wage in the chi-square analysis, indicating that the distribution of high and low wage earners differed across marital groups.
+
+-   The logistic regression analysis identified age and education as significant predictors of earning a high wage, while job class was not statistically significant in the model. Education showed the strongest effects, with individuals holding a high school diploma, some college, a college degree, or an advanced degree having substantially higher odds of being classified as high earners compared to those with less than a high school education. Age also influenced wage category, with older individuals showing slightly lower odds of being high earners. Job class showed only a modest difference between information and industrial workers, and this effect was not statistically reliable. Marital status was included in the dataset but was not used in the logistic regression model. Overall, education played the most prominent role in predicting wage level in this sample.
+
+-   When the model was evaluated on unseen test data, its classification performance was moderate. The accuracy was 0.71, which is higher than the No Information Rate of 0.51, meaning that the model performs better than simply guessing the most common wage category. Sensitivity (0.72) and specificity (0.70) were both fairly similar, showing that the model identifies high and low earners about the same rate. The AUC value of 0.77 suggests that the model’s predicted probabilities do a reasonably good job ranking individuals from lower to higher likelihood of being high earners. Overall, the model works reasonably well on the test data and provides helpful probability estimates, but its classification accuracy could be better.
+
+-   Lastly, the model predicted high and low earners at similar rates, with sensitivity (0.72) and specificity (0.70) showing that it identified both groups moderately well. Although marital status was significantly related to wage category in the chi-square test, it was not included in the logistic regression model because the focus was on age, education, and job class as predictors. If I were to repeat the analysis, I would consider testing whether marital status adds meaningful predictive value when included in the model. I would also consider adding additional predictors, such as region and health to further improve model accuracy.

@@ -1,0 +1,225 @@
+# Florida Crime Analytics
+
+```{r}
+#| label: setup-florida-crime
+#| include: false
+
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction
+
+In this report, we analyze county-level crime data in Florida to explore the relationship between crime rates and important socioeconomic factors. Specifically, we look at how crime relates to median income, high school graduation rates, and urban population, and determine which of these variables best predicts county-level crime rates across the state.
+
+## Required Packages
+
+First, we load the packages used in this report.
+
+```{r}
+#| label: libraries-florida-crime
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(readxl)
+library(dplyr)
+library(stringr)
+library(knitr)
+library(ggplot2)
+library(ggpubr)
+library(ggcorrplot)
+library(AICcmodavg)
+library(broom)
+```
+
+## Loading and Preparing the Data
+
+```{r}
+#| label: load-prep-florida
+
+florida_crime <- read_xlsx("Florida County Crime Rates.xlsx")
+
+florida_crime <- florida_crime %>%
+  rename(Crime = C,
+         Income = I,
+         HighSchoolGrad = HS,
+         UrbanPop = U) %>% 
+  mutate(County = str_to_title(tolower(County)))
+
+summary(florida_crime)
+```
+
+First, we loaded the dataset from Excel, renamed the columns to standardize them (`Crime`, `Income`, `HighSchoolGrad`, `UrbanPop`), and reformatted the county names so only the first letter is capitalized for consistency. Then, we used `summary()` to get a general overview of the dataset.
+
+## Exploratory Data Analysis
+
+### Basic descriptive statistics (mean, median, range)
+
+```{r}
+#| label: tbl-florida-stats
+#| tbl-cap: "Basic descriptive statistics (mean, median, and range) for crime rate, median income, high school graduation rate, and urban population percentage."
+
+descriptive_stats <- data.frame(
+  Statistic = c("Mean", "Median", "Range"),
+  Crime = c(mean(florida_crime$Crime),
+            median(florida_crime$Crime),
+            diff(range(florida_crime$Crime))),
+  Income = c(mean(florida_crime$Income),
+             median(florida_crime$Income),
+             diff(range(florida_crime$Income))),
+  HighSchoolGrad = c(mean(florida_crime$HighSchoolGrad),
+                     median(florida_crime$HighSchoolGrad),
+                     diff(range(florida_crime$HighSchoolGrad))),
+  UrbanPop = c(mean(florida_crime$UrbanPop),
+               median(florida_crime$UrbanPop),
+               diff(range(florida_crime$UrbanPop))))
+
+knitr::kable(descriptive_stats) 
+```
+
+Then, we calculated basic descriptive statistics (mean, median, and range) for all numeric variables in the dataset — `Crime`, `Income`, `HighSchoolGrad`, and `UrbanPop` and organized the results into a table for easier comparison.
+
+### Scatterplot: Median income (in thousands) + Crime rate (per 1,000 residents)
+
+```{r}
+#| label: fig-scatterplot-income-crime
+#| fig-cap: "Scatterplot showing the relationship between median household income (in thousands of dollars) and crime rate (per 1,000 residents). Each point represents a county, with the fitted regression line illustrating the overall trend between income level and crime rate."
+#| message: false
+#| warning: false
+
+ggplot(florida_crime, aes(x = Income, y = Crime)) +
+  geom_point (size = 3) + 
+  geom_smooth(method = "lm", se = FALSE) +
+  stat_cor(method = "pearson") +
+  labs(title = "Relationship Between Crime rate and Median income",
+       x = "Median income (in thousands)", 
+       y = "Crime rate (per 1,000 residents)") +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(size = 17, family = "Georgia", face = "bold"),
+        axis.title.x = element_text(size = 12, family = "Georgia"),
+        axis.title.y = element_text(size = 12, family = "Georgia"))
+```
+
+#### **Interpretation**:
+
+The scatter plot shows a **moderate positive relationship** between median **income** and **crime** rate (r ≈ 0.43). As **income increases**, **crime rates** also tend to **rise slightly**, although there is still some variation.
+
+### Scatterplot: Urban population (%) + Crime rate (per 1,000 residents)
+
+```{r}
+#| label: fig-scatterplot-urban-crime
+#| fig-cap: "Scatterplot showing the relationship between urban population percentage and crime rate (per 1,000 residents), with a fitted linear trend line and Pearson correlation coefficient."
+#| message: false
+#| warning: false
+
+ggplot(florida_crime, aes(x = UrbanPop, y = Crime)) +
+  geom_point (size = 3) + 
+  geom_smooth(method = "lm", se = FALSE) +
+  stat_cor(method = "pearson") +
+  labs(title = "Relationship Between Crime rate and Urban population",
+       x = "Urban population (%)", 
+       y = "Crime rate (per 1,000 residents)") +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(size = 17, family = "serif", face = "bold"),
+        axis.title.x = element_text(size = 12, family = "serif"),
+        axis.title.y = element_text(size = 12, family = "serif"))
+```
+
+#### **Interpretation**:
+
+The scatter plot shows a **fairly strong positive relationship** between **urban population** percentage and **crime rate** (r ≈ 0.68). This suggests that **counties** with a **larger urban population** tend to have **higher crime** rates. The trend line supports this pattern.
+
+## Correlation Analysis
+
+### Correlation matrix:
+
+```{r}
+#| label: corr-matrix-florida
+
+cor_matrix <- cor(florida_crime[,c("Crime","Income","HighSchoolGrad","UrbanPop")])
+cor_matrix
+```
+
+### Visualization:
+
+```{r}
+#| label: fig-corr-matrix-florida
+#| fig-cap: "Correlation matrix showing the relationships among Crime, Income, HighSchoolGrad, and UrbanPop. Cell values represent Pearson correlation coefficients, with color indicating the strength and direction of each relationship."
+#| message: false
+#| warning: false
+
+ggcorrplot(cor_matrix,
+           lab = TRUE,
+           title = "Correlation Matrix: Crime, Income, HighSchoolGrad, UrbanPop",
+           lab_size = 3,
+           colors=)
+```
+
+#### **Interpretation**:
+
+**All variables** show a **positive relationship** with crime. Income (r ≈ 0.43) and high school graduation rate (r ≈ 0.47) have moderate positive correlations, while **urban population** (r ≈ 0.68) shows a strong positive correlation and is the **strongest predictor** of crime out of the variables.
+
+## Building Regression Models
+
+### Building a simple regression model:
+
+```{r}
+#| label: simple-regression
+
+model_income <- lm(Crime ~ Income, data = florida_crime)
+summary(model_income)
+```
+
+### Building multiple regression models:
+
+```{r}
+#| label: multi-regression
+
+model_income_highschoolgrad <- lm(Crime ~ Income + HighSchoolGrad, data = florida_crime)
+model_income_urbanpop <- lm(Crime ~ Income + UrbanPop, data = florida_crime)
+model_all <- lm(Crime ~ Income + HighSchoolGrad + UrbanPop, data = florida_crime)
+
+summary(model_income_highschoolgrad)
+summary(model_income_urbanpop)
+summary(model_all)
+```
+
+### Comparing R², Adjusted R², AIC values:
+
+```{r}
+#| label: R²-AIC
+
+AIC(model_income, model_income_highschoolgrad, model_income_urbanpop, model_all) %>%
+  as.data.frame() %>%
+  dplyr::arrange(AIC)
+
+models <- list(model_income, model_income_highschoolgrad, model_income_urbanpop,model_all)
+
+names(models) <- c("model_income", "model_income_highschoolgrad", "model_income_urbanpop", 
+                   "model_all")
+
+purrr::map_dfr(models, broom::glance, .id = "model") %>%
+  dplyr::select(model, r.squared, adj.r.squared, p.value, AIC)
+```
+
+#### **Interpretation**:
+
+When comparing models, the one with `Income` and `UrbanPop` (`model_income_urbanpop`) has the **lowest AIC** (602), meaning it provides the best balance between accuracy and simplicity. It also has a **relatively high adjusted R²** (0.45), showing it explains a good portion of the variance in crime without unnecessary complexity. The full model (adding `HighSchoolGrad`) has a slightly lower adjusted R² (0.448) and a higher AIC (604), indicating that adding `HighSchoolGrad` does not meaningfully improve the model. Therefore, `UrbanPop` appears to be the most influential predictor, and the model with `Income` + `UrbanPop` is the best overall in terms of simplicity and predictive performance.
+
+#### Therefore,
+
+**counties** with **larger urban populations** tend to have **higher crime rates**. For every 1% increase in the urban population, the predicted crime rate increases by about 0.56 incidents per 1,000 residents, holding income constant. This relationship is positive, moderately strong (adjusted R² ≈ 0.45), and statistically significant (p \< 0.001). This suggests that more urbanized areas in Florida experience higher crime, possibly due to greater population density or urban conditions.
+
+::: callout-important
+## Key Finding
+
+The model that best predicts county-level crime rates includes both median income and urban population. Together, these variables explain a substantial portion of the variation in crime across counties (Adjusted R² ≈ 0.45) while maintaining model simplicity. Among them, urban population is the strongest individual predictor, showing the highest correlation with crime and remaining significant across models.
+:::
+
+## Communicating Findings
+
+After looking at the Florida county crime data, we found that the model that **predicts crime the best** includes both **median income and urban population**. This model explains about 45% of the differences in crime rates across counties (Adjusted R² ≈ 0.45) and also has the lowest AIC, meaning it fits well without being too complex. Urban population turned out to be the strongest predictor, it has the highest correlation with crime (r ≈ 0.68) and stays significant in every model. Ultimately, this means that counties with more people living in urban areas tend to have higher crime rates. Because of this, it might make sense for the Florida Police Department to focus more resources and prevention in highly urban counties. One limitation is that, like any correlation analysis, it does not prove causation. Additionally, this model does not account for other important socioeconomic factors, such as unemployment or poverty, which could also influence crime rates.
+
+## Final Comment
+
+Lastly, based on our analysis, the model that best predicts Florida’s county-level crime rates is the one using both median income and urban population (`Crime` \~ `Income` + `UrbanPop`). This model has the lowest AIC and is able to explain almost half of the differences in crime rates between counties. Urban population is the strongest predictor, and income slightly improves the model’s accuracy, making this combination the most effective for understanding crime differences across counties.

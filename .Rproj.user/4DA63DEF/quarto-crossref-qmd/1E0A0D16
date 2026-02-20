@@ -1,0 +1,25 @@
+{
+    "entries": [
+        {
+            "file": "02_Law_Firm_Analysis.qmd",
+            "type": "fig",
+            "id": "boxplot-agency",
+            "suffix": "",
+            "title": "Boxplot showing the distribution of payment amounts across issuing agencies. This figure highlights differences in typical payment amounts and variability between agencies."
+        },
+        {
+            "file": "02_Law_Firm_Analysis.qmd",
+            "type": "fig",
+            "id": "boxplot-tri-state",
+            "suffix": "",
+            "title": "Boxplot showing the distribution of payment amounts for vehicles registered in New York (NY), New Jersey (NJ), and Connecticut (CT). This figure compares typical payment amounts and variability across neighboring states."
+        },
+        {
+            "file": "02_Law_Firm_Analysis.qmd",
+            "type": "fig",
+            "id": "boxplot-counties",
+            "suffix": "",
+            "title": "Boxplot showing the distribution of payment amounts across counties. This figure compares typical payment amounts and variability between counties."
+        }
+    ]
+}

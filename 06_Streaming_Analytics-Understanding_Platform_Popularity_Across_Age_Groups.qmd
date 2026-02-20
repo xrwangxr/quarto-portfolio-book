@@ -1,0 +1,246 @@
+# Streaming Analytics
+
+```{r}
+#| label: setup-streaming
+#| include: false
+
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction
+
+In this chapter, we explore whether age group influences people’s preferred streaming platform. Specifically, we examine whether certain platforms (Netflix, Hulu, Disney+, or Amazon) appeal more to specific age demographics. Using simulated survey data, we conducted analyses including descriptive statistics, data visualization, and a chi-square test of independence. We also calculated Cramer’s V to assess the strength of the relationship between age group and platform preference, and identified which specific age–platform combinations contribute most to any significant differences.
+
+## Required Packages
+
+First, we load the packages used in this report.
+
+```{r}
+#| label: libraries-streaming
+#| message: false
+#| warning: false
+
+library(readxl)
+library(tidyverse)
+library(ggplot2)
+library(ggthemes)
+library(pheatmap)
+library(rcompanion)
+```
+
+## Data Preparation
+
+### Load and Setup Data
+
+```{r}
+#| label: load-prep-streaming
+
+platform_age_preference <- read_excel("Streaming Services and Age.xlsx")
+summary(platform_age_preference)
+str(platform_age_preference)
+```
+
+### Contingency Table: **Age Catorgry**
+
+```{r}
+#| label: tbl-contingency-age
+#| tbl-cap: "Frequency distribution of respondents by age category."
+
+knitr::kable(table(platform_age_preference$AgeCat))
+```
+
+### Contingency Table: **Streaming Platform**
+
+```{r}
+#| label: tbl-contingency-platform
+#| tbl-cap: "Frequency distribution of preferred streaming platforms."
+
+knitr::kable(table(platform_age_preference$Platform))
+```
+
+### Contingency Table: **Age Catorgry + Streaming Platform**
+
+```{r}
+#| label: tbl-contingency-age-platform
+#| tbl-cap: "Contingency table showing the relationship between age category and streaming platform preference."
+
+table_total <- table(platform_age_preference$AgeCat,
+                     platform_age_preference$Platform)
+
+knitr::kable(table_total)
+```
+
+## Visualization
+
+### Stacked Bar Chart: Platform Preference Within Each Age Group
+
+```{r}
+#| label: fig-stacked-bar-platform-age
+#| fig-cap: "Stacked bar chart showing the proportion of streaming platform preferences within each age group. Each bar represents an age group, with segments indicating the relative share of preferences for each platform."
+
+stacked_graph <- ggplot(platform_age_preference, aes(x = AgeCat, fill = Platform)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Platform Preference Within Each Age Group",
+    x = "Age Group",
+    y = "Proportion",
+    fill = "Platform") +
+  theme_fivethirtyeight()
+
+stacked_graph
+```
+
+#### **Interpretation**:
+
+The stacked bar chart shows the proportion of streaming platform preferences within each age group. We can see that **Netflix** is the **most popular** platform among people aged **18–25 and 26–40**. However, as age increases, preferences begin to shift. For adults aged **41 and older**, **Amazon** becomes the **most preferred** platform instead of Netflix.
+
+### Clustered Bar Chart: Platform Preference Counts by Age Groups
+
+```{r}
+#| label: fig-clustered-bar-platform-age
+#| fig-cap: "Clustered bar chart showing the number of respondents preferring each streaming platform across age groups. Bars within each age group represent counts for each platform, allowing for direct comparison of platform popularity by age category."
+
+clustered_graph<- ggplot(platform_age_preference, aes(x= AgeCat, fill = Platform)) +
+  geom_bar(position = "dodge") +
+  labs(
+    title="Platform Preference Counts by Age Groups",
+    x = "Age Group",
+    y = "Counts",
+    fill = "Platform") + 
+  theme_fivethirtyeight()
+
+clustered_graph 
+```
+
+#### **Interpretation**:
+
+The clustered bar chart shows the number of people in each age group who prefer each streaming platform. We can see that **Netflix** has the **highest number of users** in the **18–25 and 26–40** age groups. Again, for adults aged **41 and older**, **Amazon** becomes the **most preferred** platform, replacing Netflix as the leading choice.
+
+## Chi-Square Test of Independence
+
+```{r}
+#| label: chi-sqaure-streaming
+
+chisq.test(table_total)
+chi_total <- chisq.test(table_total)
+```
+
+#### **Interpretation**:
+
+The chi-square test showed a **significant association** between **age** group and **streaming platform** preference, **χ²(8) = 68.04, p \< .001**. This means platform preference differs by age, so age and platform choice are not independent.
+
+## Observed, Expected, and Residual Values
+
+### Observed Values
+
+```{r}
+#| label: observed-values
+
+chi_total$observed
+```
+
+### Expected Values
+
+```{r}
+#| label: expected-values
+
+chi_total$expected
+```
+
+### Residual Values
+
+```{r}
+#| label: residual-values
+
+chi_total$residuals
+```
+
+#### **Interpretation**:
+
+After running a chi-square test, we looked more closely at the observed, expected, and residual values. Residuals show how different the observed values are from the expected values. The **largest positive residual** (*more people than expected*) was for **adults aged 41+ choosing Amazon** (39 observed vs. 18 expected). Older adults also chose “Other” platforms more than expected (17 observed vs. 9.33 expected). In contrast, the **largest negative residual** (*fewer people than expected*) was for the **18–25 age group choosing Amazon**. Only 4 people chose Amazon in this group, even though about 18 were expected (residual = -3.30).
+
+## Contributions to the Chi-Square Statistic
+
+### Cell Contributions
+
+```{r}
+#| label: cell-contributions
+
+cell_contributions <- round((((chi_total$observed - chi_total$expected)^2) / chi_total$expected),2)
+contributions_function <- function(x){
+  cell_contributions<- round((((x$observed - x$expected)^2) / x$expected),2)
+  cell_contributions
+}
+contributions_total <- contributions_function(chi_total)
+contributions_total
+```
+
+### Percent Contributions
+
+```{r}
+#| label: percent-contribution
+
+percent_contributions <- round((cell_contributions / chi_total$statistic) * 100, 2)
+
+percent_contributions_function<- function(x){
+  cell_contributions<-round((((x$observed - x$expected)^2) / x$expected),2)
+  
+  percent_contributions<- round((cell_contributions / x$statistic) * 100, 2)
+  percent_contributions
+}
+
+total_percent <- percent_contributions_function(chi_total)
+total_percent
+```
+
+### Heatmap of Percentage Contributions by Age Group and Streaming Platform
+
+```{r}
+#| label: fig-heatmap-age-platform 
+#| fig-cap: "Heatmap showing the percentage contribution of each age group–platform combination to the overall chi-square statistic. Cells with higher percentage values (shown in red tones) indicate combinations that contribute more strongly to the observed association between age group and streaming platform preference."
+
+pheatmap(percent_contributions,
+         display_numbers = TRUE,
+         cluster_rows = FALSE,
+         cluster_cols = FALSE,
+         main = "% Contribution to Chi-Square Statistic")
+
+pheatmap_function <- function(x) {
+  contributions <- ((x$observed - x$expected)^2) / x$expected
+  percent_contributions <- round(((contributions / x$statistic) * 100),2)
+  return(percent_contributions)
+}
+
+pheat_total<- pheatmap_function(chi_total)
+pheat_total
+```
+
+::: callout-note
+## How to Interpret This Heatmap
+
+-   Each cell shows the percentage contribution of that age group–platform combination to the overall chi-square statistic.
+
+-   Warmer colors (yellow to red) indicate combinations that contribute more strongly to the association, while cooler colors (blue tones) indicate smaller contributions.
+
+-   Higher percentages suggest that the observed counts differ more from what would be expected if age and platform preference were independent.
+:::
+
+#### **Interpretation**:
+
+The cell that contributed the most to the overall Chi-Square statistic is the combination of **older adults (41+) and Amazon**, accounting for about **36% of the total χ² value**. This means that viewers aged 41 and older chose Amazon far more often than expected compared to other age groups. In contrast, **younger viewers (18–25)** contributed a notable portion **(16%)** of the χ² value through lower-than-expected counts for Amazon, indicating that fewer young adults prefer Amazon than expected.
+
+## Effect Size (Cramer’s V)
+
+```{r}
+#| label: cramerV 
+
+cramerV(table_total)
+```
+
+#### **Interpretation**:
+
+A Cramer's V value of 0.34 indicates a **moderate association** between **age category** and **streaming platform** preference. This suggests that age has a noticeable influence on which platform people prefer. Specifically, older and younger viewers tend to show distinct viewing patterns.
+
+## Final Interpretation
+
+The Chi-Square test revealed a **significant relationship** between **age category** and **streaming platform** preference, χ²(8, N = 300) = 68.04, p \< .001. The **largest contributions** came from the **41+/Amazon** and **18–25/Amazon** combinations, with older adults choosing Amazon far more often than expected, while younger adults chose it far less. Cramer’s V = 0.34 indicates a **moderate association**, suggesting that age noticeably influences streaming choices. In real-world context, this means that streaming services could benefit from adjusting their marketing and content strategies to better target different age groups, as platform preferences shift with age.

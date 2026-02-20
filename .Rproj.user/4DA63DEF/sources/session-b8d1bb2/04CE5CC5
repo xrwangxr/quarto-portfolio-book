@@ -1,0 +1,32 @@
+{
+    "id": "04CE5CC5",
+    "path": "~/Documents/R class/Quarto Portfolio Book/01_R_Script_to_R_Markdown_Report.qmd",
+    "project_path": "01_R_Script_to_R_Markdown_Report.qmd",
+    "type": "quarto_markdown",
+    "hash": "3202715419",
+    "contents": "",
+    "dirty": false,
+    "created": 1771099002530.0,
+    "source_on_save": false,
+    "relative_order": 4,
+    "properties": {
+        "rmdVisualMode": "false",
+        "rmdVisualWrapConfigured": "true",
+        "source_window_id": "",
+        "Source": "Source",
+        "docOutlineVisible": "1",
+        "cursorPosition": "92,18",
+        "scrollLine": "87",
+        "rmdVisualModeLocation": "7774:3978.125",
+        "rmdVisualCollapsedChunks": "",
+        "docOutlineSize": "129"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1771594772,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1771594772893,
+    "read_only": false,
+    "read_only_alternatives": []
+}

@@ -1,0 +1,296 @@
+# Exercise and Sleep Analysis
+
+```{r}
+#| label: setup-exercise-sleep
+#| include: false
+
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction
+
+In this chapter, we examined how different forms of exercise affect sleep habits. Participants were divided into four exercise groups (None, Cardio, Weights, and Cardio + Weights), and their average hours of sleep were measured before and after the experiment. Sleep efficiency was also measured at the end of the study. The goal of this analysis was to determine whether certain types of exercise are associated with greater improvements in sleep outcomes. To address this question, we conducted descriptive statistics and visualizations, followed by inferential analyses including t-tests and ANOVAs. These methods allowed us to compare sleep outcomes across exercise groups and identify which exercise method, if any, showed the strongest impact on sleep.
+
+::: callout-note
+## Research Question
+
+Does the type of exercise (None, Cardio, Weights, or Cardio and Weights) lead to differences in sleep duration improvement and overall sleep efficiency?
+:::
+
+## Required Packages
+
+First, we load the packages used in this report.
+
+```{r}
+#| label: libraries-exercise-sleep
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(readxl)
+library(knitr)
+library(janitor)
+library(mosaic)
+library(supernova)
+```
+
+## Setup and Data Import
+
+```{r}
+#| label: data-import-exerise-sleep
+
+excel_sheets("midterm_sleep_exercise.xlsx")
+
+participant_info_midterm <- read_xlsx("midterm_sleep_exercise.xlsx", sheet="participant_info_midterm")
+sleep_data_midterm <- read_xlsx("midterm_sleep_exercise.xlsx", sheet="sleep_data_midterm")
+
+glimpse(participant_info_midterm)
+glimpse(sleep_data_midterm)
+```
+
+We imported the Excel file *midterm_sleep_exercise.xlsx*, which contained two sheets: participant information (*participant_info_midterm*) and sleep data (*sleep_data_midterm*). We used the *read_xlsx()* function from the readxl package to load each sheet and *glimpse()* to preview their structures.
+
+The dataset contained **`r length(unique(participant_info_midterm$ID))` participants**. The *participant_info_midterm* dataset includes the following variables: **`r paste(names(participant_info_midterm), collapse = ", ")`**. While the *sleep_data_midterm dataset* contains: **`r paste(names(sleep_data_midterm), collapse = ", ")`**.
+
+## Merge and Base Cleaning
+
+```{r}
+#| label: merge-clean-data
+
+colnames(participant_info_midterm)
+unique(participant_info_midterm$Exercise_Group)
+
+participant_info_midterm <- participant_info_midterm %>% 
+  mutate(Exercise_Group = case_when(
+    Exercise_Group %in% c("NONE", "Nonee","N") ~ "None",
+    Exercise_Group == "C" ~ "Cardio",
+    Exercise_Group %in% c("WEIGHTZ", "WEIGHTS", "WEIGHTSSS") ~ "Weights",
+    Exercise_Group %in% c("CW", "C+W") ~ "Cardio+Weights",
+      TRUE ~  Exercise_Group))
+
+unique(participant_info_midterm$Sex)
+participant_info_midterm <- participant_info_midterm %>% 
+  mutate(Sex = case_when(
+    Sex %in% c("Malee", "MALE", "Mal", "M") ~ "Male",
+    Sex %in% c("Femalee", "Fem", "F") ~ "Female",
+    TRUE ~  Sex))
+
+midterm_data_combined<- merge(participant_info_midterm, sleep_data_midterm, by="ID")
+```
+
+Once the data were imported, we standardized the Exercise_Group and Sex variable labels to ensure consistency across the dataset. This was done by recoding inconsistent entries in the Exercise_Group and Sex columns to unified category names (e.g., “cardio” and “CARDIO” → “Cardio”; “m” and “MALE” → “Male”). These adjustments help prevent grouping and categorization errors during analysis.
+
+After cleaning these variables, we merged the two datasets by the`ID` column to create a single dataset, `midterm_data_combined`, which contains each participant’s demographic information and sleep data. The cleaned and merged dataset now contains the following variables: `r paste(names(midterm_data_combined), collapse = ", ")`.
+
+## Create Derived Variables
+
+```{r}
+#| label: derived-variables 
+
+colnames(midterm_data_combined)
+glimpse(midterm_data_combined)
+
+midterm_data_combined <- midterm_data_combined %>%
+  mutate(Pre_Sleep = str_extract(Pre_Sleep, "\\d+\\.?\\d*"),
+         Pre_Sleep = as.numeric(Pre_Sleep))
+                                        
+midterm_data_combined <- midterm_data_combined %>% 
+  mutate(Sleep_Difference = Post_Sleep - Pre_Sleep)
+
+midterm_data_combined <- midterm_data_combined %>% 
+  mutate(AgeGroup2 = case_when(
+    Age < 40 ~ "<40",
+    Age >= 40 ~ ">=40"))
+
+sum(is.na(midterm_data_combined$Sleep_Difference))
+midterm_data_combined <- midterm_data_combined %>% filter(!is.na(Sleep_Difference))
+```
+
+After cleaning and merging the data, we created several derived variables to prepare the dataset for analysis. First, we cleaned the `Pre_Sleep` variable by extracting the numeric values and converting them to a numeric format. We then created a new variable, `Sleep_Difference`, which represents the change in average hours of sleep from before to after the experiment.
+
+We also created a new variable to separate participants into two age groups: those under 40 (\<40) and those aged 40 or older (≥40). Lastly, we **removed** any **missing values** from `Sleep_Difference` to ensure accurate statistical analyses. **The dataset now contains `r nrow(midterm_data_combined)` rows**.
+
+## Descriptive Statistics 
+
+### Summary of Sleep Difference and Sleep Efficiency
+
+```{r}
+#| label: tbl-sleep-summary
+#| tbl-cap: "Descriptive statistics for sleep difference and sleep efficiency across all participants. This table summarizes central tendency and variability for changes in sleep duration and overall sleep efficiency following the exercise intervention." 
+
+sleep_summary <- rbind(cbind(Variable = "Sleep_Difference",
+  favstats(~ Sleep_Difference, data = midterm_data_combined)),
+  cbind(Variable = "Sleep_Efficiency",
+  favstats(~ Sleep_Efficiency, data = midterm_data_combined)))
+
+knitr::kable(sleep_summary)
+```
+
+Overall, participants showed an average `Sleep_Difference` of `r round(sleep_summary$mean[sleep_summary$Variable=="Sleep_Difference"], 2)` hours (SD = `r round(sleep_summary$sd[sleep_summary$Variable=="Sleep_Difference"], 2)`), indicating a small increase in sleep from before to after the experiment. The `Sleep_Efficiency` variable had a mean of `r round(sleep_summary$mean[sleep_summary$Variable=="Sleep_Efficiency"], 2)`% (SD = `r round(sleep_summary$sd[sleep_summary$Variable=="Sleep_Efficiency"], 2)`), suggesting relatively high sleep efficiency across participants.
+
+### Group-Wise Summary of Sleep Difference and Efficiency
+
+```{r}
+#| label: tbl-group-summary
+#| tbl-cap: "Group-wise descriptive statistics for sleep difference and sleep efficiency by exercise group. This table compares average changes in sleep duration and overall sleep efficiency across the four exercise conditions."
+
+execrise_sleep_summary <- rbind(
+  cbind(Varible = "Sleep_Difference",
+        favstats(Sleep_Difference ~ Exercise_Group, data = midterm_data_combined)),
+  cbind(Varible = "Sleep_Efficiency",
+        favstats(Sleep_Efficiency ~ Exercise_Group, data = midterm_data_combined))) %>%
+  arrange(desc(mean))
+
+knitr::kable(execrise_sleep_summary)
+```
+
+When comparing group-wise means by `Exercise_Group` for both `Sleep_Difference` and `Sleep_Efficiency`, participants in the Cardio+Weights (M = 86.83%) and Cardio (M = 85.45%) groups showed the highest average sleep efficiency. In contrast, the None group had the lowest sleep efficiency average (M = 81.07%).
+
+Similarly, for `Sleep_Difference`, the Cardio group showed the largest average increase in sleep (M = 1.14), followed by the Cardio+Weights group (M = 0.86), while the None group showed minimal change (M = 0.05). Based on these descriptive results, **cardio-based exercise groups tend to show higher average sleep efficiency and greater increases in sleep duration**.
+
+## Visualization 
+
+### Boxplot: Sleep_Difference \~ Exercise_Group
+
+```{r}
+#| label: fig-boxplot-sleep-diff-group
+#| fig-cap: "Boxplot showing the distribution of sleep difference (post–pre sleep hours) across exercise groups (None, Cardio, Weights, Cardio+Weights). This figure illustrates how changes in sleep duration vary by type of exercise."
+
+midterm_data_combined$Exercise_Group <- factor(midterm_data_combined$Exercise_Group,
+                                            levels = c("None", "Cardio", "Weights", "Cardio+Weights"))
+
+ggplot(midterm_data_combined, aes(x = Exercise_Group, y = Sleep_Difference))+
+  geom_boxplot(fill = "lightblue", color = "black")+
+  labs(title = "Sleep difference by exercise group",
+       x = "Type of Exercise",
+       y ="Sleep Difference (hours)") + 
+theme_minimal(base_size = 12) +
+  theme(
+    plot.title   = element_text(size = 17, family = "serif", face = "bold"),
+    axis.title.x = element_text(size = 12, family = "serif"),
+    axis.title.y = element_text(size = 12, family = "serif")
+  )
+```
+
+#### **Interpretation**:
+
+The boxplot above shows how `Sleep_Difference` varied across the four exercise groups. Overall, participants in the **`r midterm_data_combined %>% group_by(Exercise_Group) %>% summarise(mean_sleep = mean(Sleep_Difference)) %>% arrange(desc(mean_sleep)) %>% slice(1) %>% pull(Exercise_Group)`** group exhibited the **greatest improvements in sleep duration**, Followed by Cardio+Weights group. The Weights group showed little improvement, while the None group had the lowest and most spread-out results, meaning their sleep changes were smaller and less consistent. Overall, the plot suggests that **cardio-based exercise groups were associated with larger increases in sleep duration** compared to the other exercise conditions..
+
+### Boxplot: Sleep_Efficiency \~ Exercise_Group
+
+```{r}
+#| label: fig-boxplot-sleep-eff-group
+#| fig-cap: "Boxplot showing sleep efficiency across the four exercise groups. This figure illustrates differences in sleep efficiency by type of exercise."
+
+ggplot(midterm_data_combined, aes(x = Exercise_Group, y = Sleep_Efficiency))+
+  geom_boxplot(fill = "cadetblue", color = "black")+
+  labs(title = "Sleep efficiency by exercise group",
+       x = "Type of Exercise",
+       y ="Sleep Efficiency") + 
+theme_minimal(base_size = 12) +
+  theme(
+    plot.title   = element_text(size = 17, family = "serif", face = "bold"),
+    axis.title.x = element_text(size = 12, family = "serif"),
+    axis.title.y = element_text(size = 12, family = "serif")
+  )
+```
+
+#### **Interpretation**:
+
+The boxplot above shows how `Sleep_Efficiency` varied across the four exercise groups. Overall, participants in the **`r midterm_data_combined %>% group_by(Exercise_Group) %>% summarise(mean_eff = mean(Sleep_Efficiency)) %>% arrange(desc(mean_eff)) %>% slice(1) %>% pull(Exercise_Group)`** group showed the **highest sleep efficiency**, followed by the Cardio group. The Weights group had lower efficiency, while the None group showed the lowest and most variable results. Overall, the plot suggests that **cardio-based or combined exercise is associated with higher sleep efficiency**.
+
+### Scatterplot: Sleep_Difference \~ Sleep_Efficiency (with trend line)
+
+```{r}
+#| label: fig-scatterplot-diff-eff
+#| fig-cap: "Scatterplot showing the relationship between sleep efficiency and sleep difference, with a fitted linear trend line. This figure illustrates how changes in sleep efficiency relate to changes in sleep duration."
+
+ggplot(midterm_data_combined, aes(x = Sleep_Efficiency, y = Sleep_Difference))+
+  geom_point(color="steelblue")+
+  geom_smooth(method = "lm", color = "darkblue")+
+  labs(title = "Relationship between sleep efficiency and sleep difference ",
+       x = "Sleep Efficiency",
+       y ="Sleep Difference (hours)") + 
+theme_minimal(base_size = 12) +
+  theme(
+    plot.title   = element_text(size = 17, family = "serif", face = "bold"),
+    axis.title.x = element_text(size = 12, family = "serif"),
+    axis.title.y = element_text(size = 12, family = "serif")
+  )
+```
+
+#### **Interpretation**:
+
+The scatterplot above shows the relationship between `Sleep_Efficiency` and `Sleep_Difference`. The slight upward trend suggests that participants with **higher sleep efficiency** also tended to show **greater improvements in sleep duration**. However, the points are relatively spread out, indicating that the **relationship is weak**. Overall, this suggests that while better sleep efficiency may be linked to longer sleep, the connection is not very strong or consistent across participants.
+
+## T-Tests
+
+### Sleep_Difference \~ Sex
+
+```{r}
+#| label: t-test-sleep-diff-sex
+
+sex_t_test1 <- t.test(Sleep_Difference ~ Sex, data = midterm_data_combined)
+sex_t_test1
+```
+
+#### **Interpretation**:
+
+Based on the t-test comparing sleep **differences between the two sex groups** (Male vs. Female), females (M = 0.78) had a slightly higher average sleep difference than males (M = 0.55). However, this difference was **not statistically significant**, t(77.65) = 1.58, p = 0.118. Since the p-value is greater than the significance level of 0.05, it means that there's a greater chance that the difference we observed is by random chance. Hence, there's not enough evidence to conclude that sleep change differs by sex.
+
+### Sleep_Difference \~ AgeGroup2
+
+```{r}
+#| label: t-test-sleep-diff-age
+
+Age2_t_test2 <- t.test(Sleep_Difference ~ AgeGroup2, data = midterm_data_combined)
+Age2_t_test2
+```
+
+#### **Interpretation**:
+
+Based on the t-test comparing sleep **difference between the two age groups** (\<40 or \>=40), those who are 40 and older (M=0.84) had slightly higher average sleep difference than those who are younger than 40 (M=0.64). However, this difference was **not statistically significant**, t(36.66)= -1.37, p=0.178. Once again, the p value appears to be larger than 0.05 threshold for significance, therefore the difference between sleep difference and age groups is not significant.
+
+## ANOVA & Post-Hoc Tests
+
+### Sleep_Difference \~ Exercise_Group
+
+```{r}
+#| label: anova-sleep-diff-exercise
+
+anova_difference <- aov(Sleep_Difference ~ Exercise_Group, data = midterm_data_combined)
+summary(anova_difference)
+supernova(anova_difference)
+TukeyHSD(anova_difference)
+```
+
+#### **Interpretation**:
+
+The one-way ANOVA revealed a **significant** effect of *Exercise_Group* on *Sleep_Difference*, F(3, 82) = 15.72, p \< .001. The PRE value of 0.37 suggests that ***Exercise_Group*** explained about **37%** of the **total variance in Sleep_Difference**.
+
+Post-hoc Tukey tests showed that the **Cardio** (p \< .001), **Weights** (p = .0019), and **Cardio+Weights** (p \< .001) groups each had **significantly greater improvements in sleep** compared to the None group. The Cardio group also showed a significantly greater increase in sleep compared to the Weights group (p = .028). However, differences between Cardio+Weights vs. Cardio (p = .324) and Cardio+Weights vs. Weights (p = .629) were not statistically significant.
+
+### Sleep_Efficiency \~ Exercise_Group
+
+```{r}
+#| label: anova-sleep-eff-group
+
+anova_efficiency <- aov(Sleep_Efficiency ~ Exercise_Group, data = midterm_data_combined)
+summary(anova_efficiency)
+supernova(anova_efficiency)
+TukeyHSD(anova_efficiency)
+```
+
+#### **Interpretation**:
+
+The one-way ANOVA revealed a **significant** effect of *Exercise_Group* on *Sleep_Efficiency*, F(3, 82) = 5.93, p = .001. The PRE value of 0.18 means that ***Exercise_Group*** explained about **18%** of the **total variance in *Sleep_Efficiency***.
+
+Post-hoc Tukey tests showed that the **Cardio+Weights** group had **significantly higher** sleep efficiency compared to the None group (p = .0046). The difference between the Cardio and None groups was marginally significant (p = .057), suggesting a possible trend toward better sleep efficiency among those in the Cardio group. Other pairwise comparisons, including Weights vs. None (p = .996), Weights vs. Cardio (p = .096), and Cardio+Weights vs. Cardio (p = .839), were not statistically significant.
+
+## Synthesis & Recommendation
+
+After considering both ANOVA and post-hoc tests outcomes, I would **recommend Cardio** as the exercise regimen to improve overall sleep. The one-way ANOVA showed a significant effect of exercise group on sleep difference, *F*(3, 82) = 15.72, *p* \< .001, with the exercise group explaining a substantial proportion of variance (37%) in sleep difference. Tukey post-hoc tests revealed that the **Cardio group had significantly greater improvements in sleep** compared to both the None (*p* \< .05) and Weights (*p* = .028) groups. Although the Cardio+Weights group also improved sleep, its results were not significantly higher than Cardio alone (*p* \> .05). Similarly, **Cardio** showed the **highest gains in sleep efficiency**, making it the **best option for improving overall sleep**.
+
+## Reflection
+
+I think the most challenging part about this midterm was making sure I transferred everything correctly when moving my code from the R script to R Markdown, especially because I prefer completing the script first. This time around, I felt more confident about writing the actual script and I’m becoming more familiar with the functions. Next time, I want to spend more time reviewing the results of my statistical tests to make sure I fully understand the meaning of each test so I can communicate the findings more effectively.

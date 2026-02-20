@@ -1,0 +1,30 @@
+project:
+  type: book
+
+book:
+  title: "Learning Data Analysis in R"
+  author: "Xinru Wang"
+  date: "2/20/2026"
+  chapters:
+    - index.qmd
+    - 01_R_Script_to_R_Markdown_Report.qmd
+    - 02_Law_Firm_Analysis.qmd
+    - 03_Exercise_and_Sleep_Analysis.qmd
+    - 04_NBA_Analytics_Exploring_Team_Performance_Through_Reproducible_Analysis.qmd
+    - 05_Florida_Crime_Analytics-Uncovering_the_Root_of_Florida’s_Crime_Surge.qmd
+    - 06_Streaming_Analytics-Understanding_Platform_Popularity_Across_Age_Groups.qmd
+    - 07_Wage_Analytics–Predicting_High_vs_Low_Earners_Using_Logistic_Regression.qmd
+    - 08_311_Data_Exploration.qmd
+    - Final_Reflection.qmd
+  
+
+bibliography: references.bib
+
+format:
+  html:
+    theme:
+      - cosmo
+      - brand
+
+editor: visual
+

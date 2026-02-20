@@ -1,0 +1,31 @@
+{
+    "id": "7E9EE3EC",
+    "path": "~/Documents/R class/Quarto Portfolio Book/08_311_Data_Exploration.qmd",
+    "project_path": "08_311_Data_Exploration.qmd",
+    "type": "quarto_markdown",
+    "hash": "0",
+    "contents": "",
+    "dirty": false,
+    "created": 1771529943027.0,
+    "source_on_save": false,
+    "relative_order": 11,
+    "properties": {
+        "rmdVisualMode": "true",
+        "rmdVisualWrapConfigured": "true",
+        "source_window_id": "",
+        "Source": "Source",
+        "docOutlineVisible": "1",
+        "cursorPosition": "173,0",
+        "scrollLine": "0",
+        "rmdVisualModeLocation": "1326:371.25",
+        "rmdVisualCollapsedChunks": ""
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1771613053,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1771613053567,
+    "read_only": false,
+    "read_only_alternatives": []
+}

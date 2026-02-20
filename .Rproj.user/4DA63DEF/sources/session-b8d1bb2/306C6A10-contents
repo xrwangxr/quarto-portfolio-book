@@ -1,0 +1,194 @@
+# NBA Analytics
+
+```{r}
+#| label: setup-nba
+#| include: false
+
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction
+
+In this chapter, we analyze NBA team performance to examine the relationship between offensive (PRA) and defensive (STOCKS) metrics. Specifically, we explore how these two variables relate to one another and whether teams from the Eastern and Western Conferences differ in their overall performance across all 30 NBA teams. To address these questions, we combine visual exploration with correlation-based analyses, including point-biserial correlations, correlation matrices, and partial correlations.
+
+::: callout-tip
+## Key Metrics
+
+-   **PRA**: Points + Rebounds + Assists (offensive contribution)\
+-   **STOCKS**: Steals + Blocks (defensive impact)
+:::
+
+## Required Packages
+
+First, we load the packages used in this report.
+
+```{r}
+#| label: libraries-nba
+#| message: false
+#| warning: false
+
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(skimr)
+library(ggcorrplot)
+library(ppcor)
+```
+
+## Loading and Preparing the Data
+
+```{r}
+#| label: load-prep-nba 
+
+loading_fun <- function(sheet_name){
+  df <- read_excel("NBA Team Total Data 2024-2025.xlsx", sheet = sheet_name) %>%
+    mutate(
+      Team = sheet_name,
+      Won_award = ifelse(is.na(Awards),0,1),
+      PRA = PTS + TRB + AST,
+      STOCKS = STL + BLK)
+  return(df)}
+```
+
+First, we created a function that loads one sheet from the Excel workbook and prepares it for analysis. The function adds a column for the team name (taken from the sheet), creates a binary column Won_award (0 = No, 1 = Yes), and adds two new columns for performance metrics: PRA (Points + Rebounds + Assists) representing offensive ability, and STOCKS (Steals + Blocks) representing defensive ability.
+
+```{r}
+#| label: nba-excel-sheet
+
+nba_data <- excel_sheets("NBA Team Total Data 2024-2025.xlsx") %>%
+  lapply(loading_fun) %>% 
+  bind_rows()
+```
+
+Next, we loaded the Excel file and used `lapply()` to apply my function to each of the 30 sheets. The resulting team data frames were then combined into a single dataset using `bind_rows()`.
+
+## Adding Conference Information
+
+```{r}
+#| label: conference-info
+
+conference_info <- read_excel("Team Conferences.xlsx")
+
+nba_data <- left_join(nba_data, conference_info, by = "Team")
+
+nba_data <- nba_data %>% mutate(conference_binary = ifelse(Conference == "East",1,0))
+```
+
+After combining all 30 sheets into one dataset, we used the provided conference lookup sheet to add each team’s conference (East or West). In addition, we recoded the conference as a binary variable for analysis, where East = 1 and West = 0.
+
+## Visual Exploration
+
+### Scatter Plot: PRA + STOCKS by Conference
+
+```{r}
+#| label: fig-scatterplot-PRA-stocks
+#| fig-cap: "Scatterplot showing the relationship between offensive performance (PRA) and defensive performance (STOCKS) across NBA teams, with points colored by conference. The fitted trend lines illustrate how this relationship differs between Eastern and Western Conference teams."
+
+ggplot(nba_data, aes(x = PRA, y = STOCKS, color = Conference)) +
+  geom_point() +
+  geom_smooth(method = "lm")+
+  labs(title = "Relationship Between PRA and STOCKS by Conference",
+       x = "Points + Rebounds + Assists (PRA)", 
+       y = "Steals + Blocks (STOCKS)",
+       color ="Conference") +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(size = 17, family = "Georgia", face = "bold"),
+        axis.title.x = element_text(size = 12, family = "Georgia"),
+        axis.title.y = element_text(size = 12, family = "Georgia"))
+```
+
+#### **Interpretation**:
+
+The scatterplot shows a clear **positive relationship** between **PRA** and **STOCKS**. As players’ PRA increases, their STOCKS are also likely to increase. This suggests that players who perform well offensively are also likely to perform well defensively. Additionally, both **East and West conferences** follow a similar **upward trend**.
+
+### Bar Chart: PRA by Conference
+
+```{r}
+#| label: fig-bar-PRA
+#| fig-cap: "Bar chart showing the average PRA (Points + Rebounds + Assists) for each NBA team, ordered from highest to lowest. This figure highlights differences in overall offensive production across teams."
+
+team_avg_PRA <- nba_data %>% group_by(Team) %>% summarize(team_avg_PRA= mean(PRA, na.rm = TRUE))
+
+ggplot(team_avg_PRA, aes(x = reorder(Team, desc(team_avg_PRA)), y = team_avg_PRA)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = "Average PRA by Team",
+    x = "Team",
+    y = "Average PRA (Points + Rebounds + Assists)"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(size = 17, family = "serif", face = "bold"),
+        axis.title.x = element_text(size = 12, family = "serif"),
+        axis.title.y = element_text(size = 12, family = "serif"))
+```
+
+#### **Interpretation**:
+
+The bar chart shows each team’s average Points + Rebounds + Assists (PRA). Right away, we can see that the **Detroit Pistons** have the **lowest average PRA** among all teams, standing out from the rest. In contrast, teams like the **Nuggets and Celtics** show much **higher** average **PRA** values, suggesting **stronger** overall **offensive** performance.
+
+## Correlation Analysis
+
+### Point-Biserial Correlation: Conference + PRA
+
+```{r}
+#| label: point-biserial-PRA
+
+cor.test(nba_data$conference_binary, nba_data$PRA)
+```
+
+#### **Interpretation**:
+
+After running a correlation test between Conference and PRA, we see a **weak negative relationship** (r = -0.07, p = 0.069). This means players from the West have slightly higher offensive totals (points, rebounds, and assists) than those from the East, but this difference is **not statistically significant**.
+
+### Point-Biserial Correlation: Conference + STOCKS
+
+```{r}
+#| label: point-biserial-stocks
+
+cor.test(nba_data$conference_binary, nba_data$STOCKS)
+```
+
+#### **Interpretation**:
+
+For Conference and STOCKS, there is a **weak negative and statistically significant** correlation (r = -0.08, p = 0.037). This means players from the West show slightly higher defensive performance (steals and blocks) compared to those from the East, though the relationship remains very small overall.
+
+### Correlation Matrix: Age + PRA + STOCKS
+
+```{r}
+#| label: fig-corr-matrix-nba
+#| fig-cap: "Correlation matrix showing the relationships between Age, PRA (Points + Rebounds + Assists), and STOCKS (Steals + Blocks). Cell values represent Pearson correlation coefficients, with color indicating the strength and direction of each relationship."
+#| message: false
+#| warning: false
+
+corr_matrix <- nba_data %>% dplyr::select(Age, PRA, STOCKS) %>%
+  cor(use = "complete.obs")
+
+corr_matrix
+
+ggcorrplot(corr_matrix,
+           lab = TRUE,
+           title = "Correlation Matrix: Age, PRA, and STOCKS",
+           lab_size = 3,
+           colors= c("lightgreen","lightblue","lightpink"))
+```
+
+#### **Interpretation**:
+
+From the correlation matrix, the **strongest relationship** is between **PRA and STOCKS** (r = 0.84), indicating a strong positive correlation. This suggests that players who contribute more offensively (through points, rebounds, and assists) also tend to contribute more defensively (through steals and blocks). On the other hand, **Age** shows only **weak correlations** with both PRA (r = 0.12) and STOCKS (r = 0.08), suggesting that **performance is not strongly linked to player age**.
+
+### Partial Correlation: PRA + STOCKS + Age (controlled)
+
+```{r}
+#| label: partial-corr
+
+pcor.test(nba_data$PRA, nba_data$STOCKS, nba_data$Age)
+```
+
+#### **Interpretation**:
+
+After running a partial correlation between PRA and STOCKS while **controlling** for **Age**, the **relationship remained strong, positive, and statistically significant** (r = 0.84, p \< .001).This means that even after accounting for differences in player age, offensive (PRA) and defensive (STOCKS). Therefore, the strong link between offensive and defensive performance is not explained by age, it holds true regardless of how old the players are.
+
+## Communicate Findings
+
+After analyzing NBA player data, results showed a **strong positive relationship** between **offensive** (PRA: Points + Rebounds + Assists) and **defensive** (STOCKS: Steals + Blocks) performance (r = .84, p \< .001), meaning players who **do well on offense also tend to do well on defense**. There were **no major differences between East and West teams**, as both performed about the same overall. The relationship between PRA and STOCKS remained strong even after accounting for Age, showing that age does not have a significant effect on this link. One limitation of the current analysis is that it focused on total season statistics, which may not best reflect game-to-game performance. A potential next step would be to analyze per-game averages and track how these performance trends develop over time.

@@ -1,0 +1,234 @@
+# Law Firm Analysis
+
+```{r}
+#| label: setup-law
+#| include: false
+
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction
+
+In this chapter, we act as data scientists working for a law firm that specializes in fighting parking and camera tickets. The goal of this analysis is to uncover patterns in NYC violation data in order to better understand trends across different aspects of ticketing and inform the firm’s marketing strategy. Using the [Open Parking and Camera Violations Data](https://data.cityofnewyork.us/City-Government/Open-Parking-and-Camera-Violations/nc67-uf89/about_data) from **NYC Open Data**, we explore whether payment amounts differ by issuing agency, plate state, and county. To answer these questions, we use data cleaning, visualization with ggplot2, descriptive statistics, and one-way ANOVA to assess whether observed differences are statistically meaningful.
+
+::: callout-note
+## In this analysis we explore three questions:
+
+1.  Do certain agencies issue higher payments?
+
+2.  Do drivers from different states (NY, NJ, CT) pay more?
+
+3.  Do certain counties tend to have higher payment amounts?
+:::
+
+## Required Packages
+
+First, we load the packages used in this report.
+
+```{r}
+#| label: libraries-law
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(httr)
+library(jsonlite)
+library(supernova)
+library(AICcmodavg)
+library(mosaic)
+```
+
+## Data Ingestion via API
+
+Next, we pull the Open Parking and Camera Violations data directly from NYC Open Data using `httr::GET()` and the endpoint below.
+
+```{r}
+#| label: API-parking-camera
+
+endpoint<-"https://data.cityofnewyork.us/resource/nc67-uf89.json"
+
+resp <- httr::GET(endpoint, query = list(
+  "$limit" = 99999,
+  "$order" = "issue_date DESC"
+))
+
+camera <- jsonlite::fromJSON(httr::content(resp, as = "text"), flatten = TRUE)
+
+```
+
+## Cleaning Data
+
+Now that the dataset was successfully loaded, we began the data cleaning process.
+
+```{r}
+#| label: numeric-payment
+
+camera<- camera %>% 
+  mutate(payment_amount = as.numeric(payment_amount))
+```
+
+We first converted the `payment_amount` variable from character to numeric so it could be used for statistical analysis.
+
+```{r}
+#| label: recode-county
+
+camera <- camera %>% mutate(county=recode(county,
+                                          "K"="Kings County",
+                                          "BK"="Kings County",
+                                          "Kings"="Kings County",
+                                          "Kings Count"="Kings County",
+                                          "Bronx"="Kings County",
+                                          "Q"="Queens County",
+                                          "QN"="Queens County",
+                                          "Qns"="Queens County",
+                                          "BX"="Bronx County",
+                                          "NY"="New York County",
+                                          "MN"="New York County",
+                                          "R"="Richmond County",
+                                          "RICH"="Richmond County",
+                                          "ST"="Richmond County"))
+```
+
+We also recoded county abbreviations into their full county names to improve clarity and consistency.
+
+## Payment Amount by Agency
+
+### Visualization
+
+```{r}
+#| label: fig-boxplot-agency
+#| fig-cap: "Boxplot showing the distribution of payment amounts across issuing agencies. This figure highlights differences in typical payment amounts and variability between agencies."
+
+ggplot(camera, aes(x = issuing_agency, y = payment_amount)) +
+  geom_boxplot() +
+  theme_minimal() +
+  coord_flip() +
+  labs(
+    title = "Payment Amount by Agency",
+    x = "Agency",
+    y = "Payment Amount ($)"
+  )
+```
+
+### Descriptive Statistics
+
+```{r}
+#| label: descriptive-stats-agency
+
+favstats(payment_amount ~ issuing_agency, data = camera) %>% arrange(desc(mean))
+```
+
+### Inferential Statistics
+
+```{r}
+#| label: anova-agency
+
+anova_agency <- aov(payment_amount ~ issuing_agency, data = camera)
+summary(anova_agency)
+supernova(anova_agency)
+```
+
+The ANOVA results show that the Sum of Squares for `issuing_agency` (SS = 927,432.864) is much smaller than the Residuals (SS = 627,482,335.765), meaning agency explains very little of the variance in `payment_amount`. The F value of 7.77 and very low p-value (\< .001) indicate a statistically significant difference between agencies, but the PRE value (0.0015) shows that agency explains only about 0.15% of the variance. In other words, the result is statistically significant but too small to matter in real-world terms.
+
+### Interpretation
+
+The results show that while there are some differences in payment amounts between agencies, the difference is very small. Even though the test came out statistically significant, the actual effect isn’t meaningful in the real world. This suggests that the type of agency has very little influence on how much people end up paying. So, I **would not recommend** the law firm focus on **agency** as part of their marketing strategy since it doesn’t seem to have a big impact.
+
+## Payment Amount by Tri-State (NY, NJ, CT)
+
+### Visualization
+
+```{r}
+#| label: fig-boxplot-tri-state
+#| fig-cap: "Boxplot showing the distribution of payment amounts for vehicles registered in New York (NY), New Jersey (NJ), and Connecticut (CT). This figure compares typical payment amounts and variability across neighboring states."
+
+camera_tri <- camera %>% filter(state %in% c("NY","NJ","CT"))
+
+#plate_state x payment_amount
+ggplot(camera_tri, aes(x = state, y = payment_amount)) +
+  geom_boxplot() +
+  theme_minimal() +
+  coord_flip() +
+  labs(
+    title = "Payment Amount by State",
+    x = "State",
+    y = "Payment Amount ($)"
+  )
+```
+
+### Descriptive Statistics
+
+```{r}
+#| label: descriptive-stat-tri-state
+
+favstats(payment_amount ~ state, data = camera_tri) %>% arrange(desc(mean))
+```
+
+### Inferential Statistics
+
+```{r}
+#| label: anova-tri-state
+
+anova_state <- aov(payment_amount ~ state, data = camera_tri)
+summary(anova_state)
+supernova(anova_state)
+```
+
+The ANOVA results show that the Sum of Squares for state (SS = 602,745.209) is much smaller than the residual variance (SS = 594,096,286.652), indicating that state accounts for only a very small portion of the variation in `payment_amount`. The F statistic of 45.48 with a very low p-value (p \< .001) indicates a statistically significant difference in payment amounts between states. However, the PRE value (.0010) shows that state explains only about 0.1% of the variance. This suggests that although there is a statistical difference across NY, NJ, and CT, the effect is extremely small and not practically meaningful.
+
+### Interpretation
+
+The results show that there are some differences in payment amounts between New York, New Jersey, and Connecticut, but the differences are very small. Even though the test came out statistically significant, it doesn’t make a real impact in the real world. The state someone is from doesn’t seem to strongly affect how much they pay for their tickets. As a result, I **would not recommend** the law firm use **state** as a focus in their marketing strategy since it doesn’t seem to be an important factor.
+
+## Payment Amount by County
+
+### Visualization
+
+```{r}
+#| label: fig-boxplot-county
+#| fig-cap: "Boxplot showing the distribution of payment amounts across counties. This figure compares typical payment amounts and variability between counties."
+
+ggplot(camera, aes(x = county, y = payment_amount)) +
+  geom_boxplot() +
+  theme_minimal() +
+  coord_flip() +
+  labs(
+    title = "Payment Amount by County",
+    x = "County",
+    y = "Payment Amount ($)"
+  )
+```
+
+### Descriptive Statistics
+
+```{r}
+#| label: descriptive-stat-county
+
+favstats(payment_amount ~ county, data = camera) %>% arrange(desc(mean))
+```
+
+### Inferential Statistics
+
+```{r}
+#| label: anova-county
+
+anova_county <- aov(payment_amount ~ county, data = camera)
+summary(anova_county)
+supernova(anova_county)
+```
+
+The ANOVA results show that the Sum of Squares for county (SS = 6,702,697.176) is small compared to the residual variance (SS = 420,413,251.683), meaning that county explains only a small portion of the total variation in `payment_amount`. The Mean Square for county is higher than the residual Mean Square, indicating that there are differences in payment amounts between counties. The F value of 233.36 is very large, and the very small p-value (p \< .001) shows that these differences are statistically significant. However, the PRE value (.0157) indicates that only about 1.57% of the total variance in payment_amount is explained by county. This means that while the result is statistically significant, the actual differences in payment amounts between counties are still small and not practically meaningful.
+
+### Interpretation
+
+Again, the results show that while payment amounts vary slightly across different counties, the differences are very small overall. Even though the analysis was statistically significant, it doesn’t make a real-world impact. This suggests that the county where a ticket is issued doesn’t strongly affect how much people pay. Therefore, I **would not recommend** the law firm focus on **county** differences in their marketing strategy either, since it’s not an important factor influencing payment amounts.
+
+## Concluding Summary
+
+After comparing payment amounts by agency, state, and county, none of the variables really stood out as being meaningful in explaining differences in payment amounts. While all three tests were statistically significant, the actual differences were very small in real-world terms. This means that factors like agency type, state, or county don’t seem to strongly influence how much people pay for their tickets. For that reason, I wouldn’t recommend the firm focus on any of these variables for marketing purposes. Instead, it may be more useful to explore other factors, like the type of vehicle, which might be a better predictor of higher payments.
+
+::: callout-important
+# Key Takeaway
+
+Even though the results were statistically significant, the actual differences were very small. This shows why it’s important not to rely only on p-values. Looking at effect size helped me see that these variables don’t meaningfully explain payment differences in practice.
+:::
